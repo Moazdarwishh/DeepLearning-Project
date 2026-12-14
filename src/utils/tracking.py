@@ -20,11 +20,6 @@ class Tracker(ABC):
     @abstractmethod
     def end_run(self) -> None: ...
 
-    def __enter__(self) -> "Tracker":
-        return self
-
-    def __exit__(self, *exc) -> None:
-        self.end_run()
 
 
 class NoOpTracker(Tracker):
@@ -68,36 +63,10 @@ class MLflowTracker(Tracker):
             self._mlflow.end_run()
 
 
-class WandbTracker(Tracker):
-    def __init__(self, project: str, entity: str | None = None):
-        import wandb
-        self._wandb = wandb
-        self._project, self._entity = project, entity
-        self._run = None
-
-    def start_run(self, run_name, config, tags=None):
-        self._run = self._wandb.init(project=self._project, entity=self._entity,
-                                     name=run_name, config=config, tags=tags, reinit=True)
-
-    def log_metrics(self, metrics, step=None):
-        self._wandb.log(metrics, step=step)
-
-    def log_artifact(self, path):
-        self._wandb.save(str(path), policy="now")
-
-    def end_run(self):
-        if self._run is not None:
-            self._run.finish()
-            self._run = None
-
-
-def build_tracker(backend: str | None, project: str, tracking_uri: str | None = None,
-                  entity: str | None = None) -> Tracker:
+def build_tracker(backend: str | None, project: str, tracking_uri: str | None = None) -> Tracker:
     backend = (backend or "none").lower()
     if backend == "mlflow":
         return MLflowTracker(project, tracking_uri)
-    if backend == "wandb":
-        return WandbTracker(project, entity)
     if backend in {"none", "noop", ""}:
         return NoOpTracker()
-    raise ValueError(f"Unknown tracking backend '{backend}' (use mlflow | wandb | none)")
+    raise ValueError(f"Unknown tracking backend '{backend}' (use mlflow | none)")

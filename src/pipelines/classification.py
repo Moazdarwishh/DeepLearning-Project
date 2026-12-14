@@ -51,8 +51,7 @@ def train(cfg, resume: str | None = None, data=None) -> dict:
 
     mean, std = normalization_stats(cfg.data)
     run_info = {"config": cfg.to_dict(), "class_names": data.class_names, "norm_mean": mean, "norm_std": std}
-    tracker = build_tracker(cfg.tracking.backend, cfg.tracking.project, cfg.tracking.tracking_uri,
-                            cfg.tracking.entity)
+    tracker = build_tracker(cfg.tracking.backend, cfg.tracking.project, cfg.tracking.tracking_uri)
     extra = {"run.dir": str(run_dir), "run.device": str(device), "run.git_commit": git_commit_hash(),
              "model.params_total": params["total"], "model.params_trainable": params["trainable"],
              **{f"data.size_{k}": v for k, v in data.sizes().items()}}
@@ -238,11 +237,6 @@ def gradcam(checkpoints: list[str | Path], image: str | None = None, split: str 
     return saved
 
 
-def compare(run_dirs: list[str | Path], split: str = "test", output: str | Path = "outputs") -> list[dict]:
-    from src.evaluation.analysis import compare_runs
-    return compare_runs(run_dirs, split, output)
-
-
 @register("train", "classification")
 def _cli_train(args) -> int:
     cfg = load_config(args.config, args.set)
@@ -266,7 +260,8 @@ def _cli_gradcam(args) -> int:
 
 @register("compare", "classification")
 def _cli_compare(args) -> int:
-    compare(args.runs, args.split, args.output)
+    from src.evaluation.analysis import compare_runs
+    compare_runs(args.runs, args.split, args.output)
     return 0
 
 

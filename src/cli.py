@@ -4,7 +4,7 @@ import argparse
 import platform
 import sys
 
-from src.utils.commands import HANDLERS, register  # noqa: F401  (re-exported)
+from src.utils.commands import HANDLERS
 from src.utils.config import load_config
 
 TASKS = ("classification", "colorization", "captioning")
@@ -13,13 +13,11 @@ TASKS = ("classification", "colorization", "captioning")
 def cmd_info(args: argparse.Namespace) -> int:
     """Print environment + resolved config."""
     print(f"Python      : {platform.python_version()} ({platform.system()} {platform.machine()})")
-    try:
-        import torch
-        from src.utils.reproducibility import get_device
-        print(f"PyTorch     : {torch.__version__}")
-        print(f"Device      : {get_device()}")
-    except ImportError:
-        print("PyTorch     : NOT INSTALLED  ->  pip install -r requirements.txt")
+    import torch
+
+    from src.utils.reproducibility import get_device
+    print(f"PyTorch     : {torch.__version__}")
+    print(f"Device      : {get_device()}")
     cfg = load_config(args.config, args.set)
     print(f"Config file : {args.config or '(defaults)'}")
     for key, value in cfg.flat().items():

@@ -24,7 +24,7 @@ COLOR_WORDS = [
 STOPWORDS = {
     "a", "an", "the", "and", "with", "of", "is", "has", "this", "bird", "its", "on",
     "in", "that", "are", "it", "to", "as", "for", "small", "very", "which", "at", "be",
-    "from", "by", "but", "or", "some", "while", "also", "have", "their", "very",
+    "from", "by", "but", "or", "some", "while", "also", "have", "their",
 }
 
 
