@@ -90,16 +90,12 @@ def train(cfg, resume: str | None = None, data=None) -> dict:
 
 def load_model(checkpoint: str | Path, device=None):
     """Rebuild the model exactly as it was trained (config is stored in the checkpoint)."""
-    from src.models import build_classifier
+    from src.models import load_classifier
     from src.utils.reproducibility import get_device
 
     device = device or get_device()
-    ckpt = torch.load(checkpoint, map_location=device, weights_only=False)
-    cfg = config_from_dict(ckpt["config"])
-    cfg.model.freeze_backbone = False
-    model = build_classifier(cfg.model)
-    model.load_state_dict(ckpt["model_state"])
-    return model.to(device).eval(), cfg, ckpt, device
+    model, cfg, ckpt = load_classifier(checkpoint, device)
+    return model, cfg, ckpt, device
 
 
 def evaluate(checkpoint: str | Path, split: str = "test", overrides: list[str] | None = None,

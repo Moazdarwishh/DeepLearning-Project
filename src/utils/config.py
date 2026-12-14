@@ -50,6 +50,7 @@ class ModelConfig:
     dropout: float = 0.3
     freeze_backbone: bool = False
     params: dict[str, Any] = field(default_factory=dict)
+    encoder_checkpoint: str | None = None
 
 
 @dataclass

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from .base import Classifier
+from pathlib import Path
+
+from .base import Classifier, Encoder
 from .registry import build_encoder
 
 
@@ -15,3 +17,29 @@ def count_parameters(model) -> dict[str, int]:
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     return {"total": total, "trainable": trainable}
+
+
+def load_classifier(checkpoint: str | Path, device="cpu"):
+    """Rebuild a trained classifier from its best.pt (the config is stored in the checkpoint)."""
+    import torch
+
+    from src.utils.config import config_from_dict
+
+    ckpt = torch.load(checkpoint, map_location=device, weights_only=False)
+    cfg = config_from_dict(ckpt["config"])
+    cfg.model.freeze_backbone = False
+    cfg.model.pretrained = False
+    model = build_classifier(cfg.model)
+    model.load_state_dict(ckpt["model_state"])
+    return model.to(device).eval(), cfg, ckpt
+
+
+def load_encoder(checkpoint: str | Path, freeze: bool = False, device="cpu") -> tuple[Encoder, dict]:
+    """The trained encoder of a Milestone 1 classifier, plus the normalisation it was trained with."""
+    model, cfg, ckpt = load_classifier(checkpoint, device)
+    encoder = model.encoder
+    if freeze:
+        encoder.freeze()
+    info = {"name": cfg.model.name, "norm_mean": ckpt["norm_mean"], "norm_std": ckpt["norm_std"],
+            "checkpoint": str(checkpoint)}
+    return encoder, info
