@@ -6,7 +6,7 @@ def test_info_runs():
 
 
 def test_unimplemented_command_returns_2():
-    assert main(["train", "--task", "captioning", "--config", "configs/cls_scratch.yaml"]) == 2
+    assert main(["tune", "--task", "captioning", "--config", "configs/cls_scratch.yaml"]) == 2
 
 
 def test_parser_has_all_commands():

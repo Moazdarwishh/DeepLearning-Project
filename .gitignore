@@ -18,6 +18,7 @@ data/splits/*
 !data/splits/.gitkeep
 !data/splits/*.json
 .cache/
+cache/
 hf_cache/
 
 # Outputs and tracking

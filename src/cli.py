@@ -126,7 +126,7 @@ def cmd_data(args: argparse.Namespace) -> int:
 def _load_pipelines() -> None:
     import importlib
 
-    for module in ("src.pipelines.classification", "src.pipelines.colorization"):
+    for module in ("src.pipelines.classification", "src.pipelines.colorization", "src.pipelines.captioning"):
         importlib.import_module(module)
 
 
