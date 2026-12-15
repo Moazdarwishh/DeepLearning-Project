@@ -67,3 +67,40 @@ def colorization_metrics(per_image) -> dict[str, float]:
     """Averages of the per-image values from :func:`colorization_per_image`."""
     mae, psnr, ssim = per_image.float().mean(0).tolist()
     return {"mae": mae, "psnr": psnr, "ssim": ssim}
+
+
+def bleu_scores(references: list[list[str]], hypotheses: list[str]) -> dict[str, float]:
+    """Corpus BLEU-1..4: each generated caption against all reference captions of its image."""
+    from nltk.translate.bleu_score import SmoothingFunction, corpus_bleu
+
+    refs = [[r.split() for r in rs] for rs in references]
+    hyps = [h.split() for h in hypotheses]
+    smooth = SmoothingFunction().method1
+    weights = [(1, 0, 0, 0), (0.5, 0.5, 0, 0), (1 / 3, 1 / 3, 1 / 3, 0), (0.25, 0.25, 0.25, 0.25)]
+    return {f"bleu{n}": corpus_bleu(refs, hyps, weights=w, smoothing_function=smooth)
+            for n, w in enumerate(weights, start=1)}
+
+
+def _lcs(a: list[str], b: list[str]) -> int:
+    prev = [0] * (len(b) + 1)
+    for x in a:
+        cur = [0]
+        for j, y in enumerate(b):
+            cur.append(prev[j] + 1 if x == y else max(prev[j + 1], cur[j]))
+        prev = cur
+    return prev[-1]
+
+
+def rouge_l(references: list[list[str]], hypotheses: list[str]) -> float:
+    """Mean ROUGE-L F1 (longest common subsequence), taking the best-matching reference per image."""
+    scores = []
+    for refs, hyp in zip(references, hypotheses):
+        h, best = hyp.split(), 0.0
+        for ref in refs:
+            r = ref.split()
+            lcs = _lcs(r, h)
+            if lcs:
+                p, rec = lcs / len(h), lcs / len(r)
+                best = max(best, 2 * p * rec / (p + rec))
+        scores.append(best)
+    return sum(scores) / max(len(scores), 1)
