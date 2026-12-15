@@ -40,6 +40,29 @@ def load_encoder(checkpoint: str | Path, freeze: bool = False, device="cpu") -> 
     encoder = model.encoder
     if freeze:
         encoder.freeze()
-    info = {"name": cfg.model.name, "norm_mean": ckpt["norm_mean"], "norm_std": ckpt["norm_std"],
-            "checkpoint": str(checkpoint)}
+    info = {"name": cfg.model.name, "params": cfg.model.params, "norm_mean": ckpt["norm_mean"],
+            "norm_std": ckpt["norm_std"], "checkpoint": str(checkpoint)}
     return encoder, info
+
+
+def build_colorizer(cfg):
+    """U-Net around the Milestone 1 encoder in ``model.encoder_checkpoint`` (or a fresh encoder without one).
+
+    With a checkpoint, ``cfg.model.name`` and ``cfg.model.params`` are set to that encoder's, so the saved
+    config is enough to rebuild the model later.
+    """
+    from src.data.transforms import normalization_stats
+
+    from .colorization import ColorizationUNet
+
+    m = cfg.model
+    if m.encoder_checkpoint:
+        encoder, info = load_encoder(m.encoder_checkpoint, freeze=m.freeze_backbone)
+        m.name, m.params, m.pretrained = info["name"], dict(info["params"]), False
+        mean, std = info["norm_mean"], info["norm_std"]
+    else:
+        encoder = build_encoder(m.name, pretrained=m.pretrained, **m.params)
+        if m.freeze_backbone:
+            encoder.freeze()
+        mean, std = normalization_stats(cfg.data)
+    return ColorizationUNet(encoder, mean, std)
