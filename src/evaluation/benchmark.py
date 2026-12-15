@@ -1,6 +1,7 @@
 """Compare our best models with well-known open-source models on the same test images and metrics.
 
   python -m src.evaluation.benchmark --task colorization --checkpoint outputs/runs/color-resnet50/best.pt
+  python -m src.evaluation.benchmark --task captioning --checkpoint outputs/runs/caption-resnet50/best.pt
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import torch
 import torch.nn.functional as F
 
 ZHANG_REPO = "https://github.com/richzhang/colorization"
+BLIP = "Salesforce/blip-image-captioning-base"
 
 
 def subset(total: int, n: int) -> list[int]:
@@ -78,19 +80,55 @@ def benchmark_colorization(checkpoint: str, n: int = 1000, batch_size: int = 32)
             "metrics": {name: colorization_metrics(torch.cat(s)) for name, s in scores.items()}}
 
 
+@torch.no_grad()
+def benchmark_captioning(checkpoint: str, n: int = 1000, batch_size: int = 32) -> dict:
+    from transformers import BlipForConditionalGeneration, BlipProcessor
+
+    from src.data.captions import clean_caption
+    from src.evaluation.metrics import bleu_scores, rouge_l
+    from src.pipelines.captioning import build_caption_data, generate_all, load_captioner
+    from src.utils.reproducibility import get_device
+
+    device = get_device()
+    ours, itos, cfg = load_captioner(checkpoint, device)
+    data = build_caption_data(cfg, device, splits=("test",))
+    picks = subset(len(data["indices"]["test"]), n)
+    references = [data["test"]["captions"][i] for i in picks]
+
+    # BLIP (Li et al., 2022), pretrained on 129M image-text pairs, sees the raw photo
+    processor = BlipProcessor.from_pretrained(BLIP)
+    blip = BlipForConditionalGeneration.from_pretrained(BLIP).to(device).eval()
+    images = data["sources"]["test"].select_columns(["image"])
+    blip_captions = []
+    for s in range(0, len(picks), batch_size):
+        batch = [images[int(data["indices"]["test"][i])]["image"].convert("RGB") for i in picks[s:s + batch_size]]
+        tokens = blip.generate(**processor(images=batch, return_tensors="pt").to(device), max_new_tokens=30)
+        blip_captions += [clean_caption(c) for c in processor.batch_decode(tokens, skip_special_tokens=True)]
+
+    generated = {"blip_base": blip_captions, "ours": generate_all(ours, data["test"]["features"][picks], itos, device)}
+    examples = [{"real": references[i][0], **{name: g[i] for name, g in generated.items()}}
+                for i in subset(len(picks), 6)]
+    return {"num_images": len(picks), "examples": examples,
+            "metrics": {name: {**bleu_scores(references, g), "rouge_l": rouge_l(references, g)}
+                        for name, g in generated.items()}}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--task", choices=["colorization"], required=True)
+    parser.add_argument("--task", choices=["colorization", "captioning"], required=True)
     parser.add_argument("--checkpoint", required=True, help="our best.pt for this task")
     parser.add_argument("--num-images", type=int, default=1000)
     args = parser.parse_args(argv)
 
-    result = benchmark_colorization(args.checkpoint, args.num_images)
+    run = benchmark_colorization if args.task == "colorization" else benchmark_captioning
+    result = run(args.checkpoint, args.num_images)
     out = Path(args.checkpoint).parent / "benchmark_test.json"
     out.write_text(json.dumps({"checkpoint": args.checkpoint, **result}, indent=2))
     print(f"Benchmark on {result['num_images']} test images")
     for name, m in result["metrics"].items():
         print(f"  {name:14s} " + "  ".join(f"{k}={v:.4f}" for k, v in m.items()))
+    for e in result.get("examples", []):
+        print("\n" + "\n".join(f"  {k:10s}: {v}" for k, v in e.items()))
     print(f"Saved -> {out}")
     return 0
 
