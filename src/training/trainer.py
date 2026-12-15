@@ -172,7 +172,8 @@ class Trainer:
         (self.output_dir / "history.json").write_text(json.dumps(self.history, indent=1))
 
     def _format(self, row: dict, improved: bool) -> str:
-        keys = ["train/loss", "train/accuracy", "val/loss", "val/accuracy", "val/top5_accuracy", "val/macro_f1"]
+        keys = ["train/loss", "train/accuracy", "val/loss", "val/accuracy", "val/top5_accuracy", "val/macro_f1",
+                "val/mae", "val/psnr", "val/ssim"]
         parts = [f"epoch {row['epoch']:>3}/{self.cfg.epochs}"]
         parts += [f"{k.replace('val/', 'val_').replace('train/', 'tr_')}={row[k]:.4f}" for k in keys if k in row]
         parts.append(f"lr={row['lr']:.2e}")

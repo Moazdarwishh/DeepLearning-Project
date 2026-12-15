@@ -1,0 +1,23 @@
+_base_: base.yaml
+experiment:
+  name: color-scratch
+  task: colorization
+  tags: [colorization, unet, scratch-cnn, scratch-encoder]
+data:
+  batch_size: 32
+model:
+  encoder_checkpoint: outputs/runs/cls-scratch/best.pt
+  freeze_backbone: false
+train:
+  epochs: 15
+  optimizer: adamw
+  lr: 1.0e-3
+  backbone_lr: 1.0e-4
+  weight_decay: 1.0e-4
+  scheduler: cosine
+  warmup_epochs: 1
+  monitor: val/psnr
+  monitor_mode: max
+  early_stopping_patience: 5
+tracking:
+  project: pixels-to-language-colorization
