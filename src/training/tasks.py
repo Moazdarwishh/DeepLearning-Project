@@ -30,3 +30,29 @@ class ClassificationTask(Task):
     def metrics(self, outputs, targets):
         from src.evaluation.metrics import classification_metrics
         return classification_metrics(outputs, targets, self.num_classes)
+
+
+class ColorizationTask(Task):
+    """L1 loss on the predicted ab channels; metrics on the rebuilt RGB image.
+
+    Returns per-image metrics instead of whole images, so an epoch never holds every predicted image in memory.
+    """
+
+    def __init__(self):
+        self.criterion = nn.L1Loss()
+
+    def forward(self, model, batch, device):
+        from src.data.colorization import merge_lab
+        from src.evaluation.metrics import colorization_per_image
+
+        L, ab = batch
+        L, ab = L.to(device, non_blocking=True), ab.to(device, non_blocking=True)
+        pred = model(L)
+        loss = self.criterion(pred.float(), ab)
+        with torch.no_grad():
+            per_image = colorization_per_image(merge_lab(L, pred.float()), merge_lab(L, ab))
+        return loss, per_image, per_image[:, 0]
+
+    def metrics(self, outputs, targets):
+        from src.evaluation.metrics import colorization_metrics
+        return colorization_metrics(outputs)
