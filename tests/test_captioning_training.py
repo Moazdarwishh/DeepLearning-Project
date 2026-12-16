@@ -50,6 +50,8 @@ def test_train_evaluate_predict(tiny, tmp_path):
     summary = pipe.train(cfg, data=data)
     run_dir = tmp_path / "runs" / summary["run"]
     assert (run_dir / "best.pt").exists() and "val/bleu4" in summary["best_val"]
+    assert (run_dir / "curves.png").exists()
+    assert all("lr" in row for row in json.loads((run_dir / "history.json").read_text()))
 
     result = pipe.evaluate(run_dir / "best.pt", "test", data=data)
     assert result["num_images"] == 12 and "test/rouge_l" in result["metrics"]
@@ -66,3 +68,10 @@ def test_cli_knows_captioning_commands():
 
     _load_pipelines()
     assert {("train", "captioning"), ("evaluate", "captioning"), ("predict", "captioning")} <= set(HANDLERS)
+
+
+def test_caption_curves_plot_old_history_without_lr(tmp_path):
+    from src.visualization.training_plots import plot_caption_history
+
+    history = [{"epoch": e, "train/loss": 4.0 - e / 10, "val/loss": 4.1 - e / 20} for e in range(1, 6)]
+    assert plot_caption_history(history, tmp_path / "curves.png", "old run", best_epoch=5).exists()
