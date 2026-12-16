@@ -139,13 +139,19 @@ tests/
 
 ## Results
 
-Results on the official CUB-200-2011 test split (5,794 images, 224 px). Each model was picked by its best validation epoch, and the test set was evaluated once.
+All models were picked on the validation set; the test set was evaluated once. The full analysis is in the report.
+
+### Classification
+
+Official CUB-200-2011 test split (5,794 images, 224 px).
 
 | Model | Trainable params | Test accuracy | Top-5 | Macro F1 |
 |---|---|---|---|---|
 | Scratch CNN | 11.3M | 50.4% | 78.2% | 0.500 |
 | ResNet-50 (linear probe) | 0.41M | 69.8% | 91.7% | 0.699 |
 | ResNet-50 (fine-tuned) | 23.9M | **83.1%** | **95.6%** | **0.830** |
+| Scratch CNN without residual connections | 11.1M | 42.8% | 72.0% | 0.421 |
+| ResNet-18 (fine-tuned) | 11.3M | 75.8% | 92.6% | 0.757 |
 
 For comparison, Barz and Denzler (WACV 2020) report 82.5% for a fine-tuned ResNet-50 and 55.5% for one trained from scratch with label smoothing, both at 448 px.
 
@@ -156,12 +162,44 @@ Hyperparameter search on the linear probe (8 trials × 5 epochs each, same budge
 | Grid | 65.1% | 59.6% | 5 |
 | Random | 64.4% | 61.5% | 3 |
 
+### Colorization
+
+Test split without the 31 grayscale photos (5,762 images). MAE is on a 0-255 pixel scale.
+
+| Model | PSNR (dB) | MAE | SSIM |
+|---|---|---|---|
+| ResNet-50 encoder + U-Net | **24.29** | **11.38** | **0.935** |
+| Scratch CNN encoder + U-Net | 24.00 | 12.09 | 0.934 |
+| Grey baseline (no colour) | 22.50 | 14.98 | 0.927 |
+
+### Captioning
+
+Test split (5,794 images), greedy decoding, each caption scored against all reference captions of its image.
+
+| Model | BLEU-1 | BLEU-2 | BLEU-3 | BLEU-4 | ROUGE-L |
+|---|---|---|---|---|---|
+| ResNet-50 encoder + Transformer | **0.909** | **0.781** | **0.643** | **0.512** | **0.614** |
+| Scratch CNN encoder + Transformer | 0.898 | 0.757 | 0.616 | 0.487 | 0.602 |
+
+### Benchmark against open-source models
+
+Same 1,000 test images and the same metrics for every model.
+
+| Task | Our model | Open-source model |
+|---|---|---|
+| Colorization (PSNR / MAE / SSIM) | **24.34 / 11.27 / 0.936** | Zhang et al. ECCV 2016: 21.97 / 14.79 / 0.921 |
+| Captioning (BLEU-4 / ROUGE-L) | **0.521 / 0.621** | BLIP-base: 0.050 / 0.322 |
+
+Zhang et al. choose vivid colours, which PSNR punishes when they differ from the photo. BLIP writes general captions ("a bird sitting on a branch") that share few words with the detailed CUB references.
+
+**Final models:** `cls-resnet50-ft`, `color-resnet50` and `caption-resnet50`, all in the Google Drive folder below.
+
 ## Team
 
 | Name | ID | GitHub | Contributions |
 |---|---|---|---|
-| Moaz Mohamed Zakaria | 22P0307 | [Moazdarwishh](https://github.com/Moazdarwishh) | Project setup (repo structure, configs, CLI, Colab notebook); data understanding and preparation (train/val split, EDA, duplicate and grayscale checks, caption cleaning, augmentation, data loaders); scratch CNN; grid search; Grad-CAM |
-| Ahmed Abbady | 22P0308 | [AhmmedAbbady](https://github.com/AhmmedAbbady) | Model development and training (scratch CNN, ResNet-50 linear probe and fine-tuning, training loop, evaluation metrics); Grad-CAM; report |
-| Anas Mansour | 22U0005 | [anasmansourr](https://github.com/anasmansourr) | Model development and training (scratch CNN, ResNet-50 linear probe and fine-tuning, training loop, evaluation metrics); Grad-CAM; report |
+| Moaz Mohamed Zakaria | 22P0307 | [Moazdarwishh](https://github.com/Moazdarwishh) | Project setup (repo structure, configs, CLI, Colab notebook); data understanding and preparation (train/val split, EDA, duplicate and grayscale checks, caption cleaning, augmentation, data loaders); scratch CNN; grid search; Grad-CAM; loading the encoder from a classification checkpoint; captioning data (vocabulary, cached features); benchmarking |
+| Ahmed Abbady | 22P0308 | [AhmmedAbbady](https://github.com/AhmmedAbbady) | Model development and training (scratch CNN, ResNet-50 linear probe and fine-tuning, training loop, evaluation metrics); Grad-CAM; report; colorization (Lab data, U-Net decoder, PSNR/MAE/SSIM, training and inference) |
+| Anas Mansour | 22U0005 | [anasmansourr](https://github.com/anasmansourr) | Model development and training (scratch CNN, ResNet-50 linear probe and fine-tuning, training loop, evaluation metrics); Grad-CAM; report; captioning (Transformer decoder, BLEU and ROUGE-L, training and inference) |
 
 Trained models and outputs: [Google Drive](https://drive.google.com/drive/folders/1Gx7MUBF5f2cXeDkD_xpO2NJaKUlT5Hx-?usp=sharing)
