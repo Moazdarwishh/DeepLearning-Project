@@ -30,23 +30,11 @@ def cmd_data(args: argparse.Namespace) -> int:
     import json
     from pathlib import Path
 
-    from src.data.datasets import get_class_names, get_labels, load_cub, summarize
+    from src.data.datasets import get_labels, load_cub
 
     cfg = load_config(args.config, args.set)
     out_dir = Path(cfg.experiment.output_dir) / "eda"
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    if args.action == "inspect":
-        for split_name, repo in (("train", cfg.data.train_dataset), ("test", cfg.data.test_dataset)):
-            print(f"\n=== {split_name}: {repo} ===")
-            ds = load_cub(repo, cfg.data.cache_dir)
-            summary = summarize(ds)
-            summary["class_names_first_5"] = get_class_names(ds)[:5]
-            print(json.dumps(summary, indent=2))
-            path = out_dir / f"dataset_summary_{split_name}.json"
-            path.write_text(json.dumps(summary, indent=2))
-            print(f"saved -> {path}")
-        return 0
 
     if args.action == "split":
         from src.data.splits import SPLIT_FILE, make_stratified_split, save_split
@@ -97,29 +85,6 @@ def cmd_data(args: argparse.Namespace) -> int:
         print(f"saved -> {path}")
         return 0
 
-    if args.action == "loader-check":
-        import time
-
-        from src.data.classification import build_classification_data, build_dataloaders
-
-        data = build_classification_data(cfg)
-        loaders = build_dataloaders(cfg, data)
-        print(f"dataset sizes  : {data.sizes()}")
-        print(f"excluded       : {data.excluded}")
-        print(f"normalization  : {cfg.data.normalization}, augment={cfg.data.augment}")
-        for split in ("train", "val"):
-            start = time.perf_counter()
-            for n, (x, y) in enumerate(loaders[split], start=1):
-                if n == 1:
-                    print(f"{split:<5} batch    : x={tuple(x.shape)} {x.dtype}, y={tuple(y.shape)}, "
-                          f"labels {int(y.min())}-{int(y.max())}, "
-                          f"pixel mean={x.mean():.3f} std={x.std():.3f}")
-                if n == 10:
-                    break
-            print(f"{split:<5} speed    : {(time.perf_counter() - start) / n:.3f} s/batch "
-                  f"({cfg.data.batch_size} images, {cfg.data.num_workers} workers)")
-        return 0
-
     raise ValueError(args.action)
 
 
@@ -156,9 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p, needs_task=False)
     p.set_defaults(func=cmd_info)
 
-    p = sub.add_parser("data", help="Dataset utilities (inspect, split, eda, augment-preview, loader-check)")
+    p = sub.add_parser("data", help="Dataset utilities (split, eda, augment-preview)")
     _add_common(p, needs_task=False)
-    p.add_argument("--action", choices=("inspect", "split", "eda", "augment-preview", "loader-check"), required=True)
+    p.add_argument("--action", choices=("split", "eda", "augment-preview"), required=True)
     p.add_argument("--force", action="store_true", help="Overwrite an existing split")
     p.set_defaults(func=cmd_data)
 
