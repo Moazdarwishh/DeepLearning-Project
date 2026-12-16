@@ -2,7 +2,13 @@
 
 Final project for CSE485/CSE488 Deep Learning.
 
-We train a CNN encoder on the CUB-200-2011 bird dataset and reuse it for three tasks: species classification, image colorization and image captioning. This repository currently contains the first milestone (classification).
+We train a CNN encoder on the CUB-200-2011 bird dataset and reuse it for three tasks:
+
+1. **Classification:** predict the bird species (200 classes).
+2. **Colorization:** add colour to a grayscale photo with a U-Net decoder on the encoder.
+3. **Captioning:** describe the bird with a Transformer decoder on the frozen encoder.
+
+Each task has a from-scratch encoder and a pretrained ResNet-50 encoder, compared side by side.
 
 Data: [Multimodal-Fatima/CUB_train](https://huggingface.co/datasets/Multimodal-Fatima/CUB_train) and [Multimodal-Fatima/CUB_test](https://huggingface.co/datasets/Multimodal-Fatima/CUB_test) (200 species, ~5.9k train / ~5.8k test images, 10 captions per image).
 
@@ -29,6 +35,10 @@ python -m src.cli data --action eda --config configs/base.yaml
 python -m src.cli data --action augment-preview --config configs/cls_resnet50.yaml
 ```
 
+Each run is saved in `outputs/runs/<name>/` (checkpoints, learning curves, metrics). An interrupted run can be resumed with `--resume outputs/runs/<name>/last.pt`.
+
+### 1. Classification
+
 Training:
 
 ```bash
@@ -37,7 +47,12 @@ python -m src.cli train --task classification --config configs/cls_resnet50_prob
 python -m src.cli train --task classification --config configs/cls_resnet50.yaml
 ```
 
-Each run is saved in `outputs/runs/<name>/` (checkpoints, learning curves, metrics). An interrupted run can be resumed with `--resume outputs/runs/<name>/last.pt`.
+Architecture experiments (scratch CNN without residual connections, and ResNet-18):
+
+```bash
+python -m src.cli train --task classification --config configs/cls_scratch.yaml --set experiment.name=cls-scratch-plain "model.params={'widths': [64, 128, 256, 512], 'blocks_per_stage': 2, 'residual': False}"
+python -m src.cli train --task classification --config configs/cls_resnet50.yaml --set experiment.name=cls-resnet18-ft model.name=resnet18
+```
 
 Evaluation and inference:
 
@@ -54,6 +69,41 @@ Hyperparameter search:
 python -m src.cli tune --task classification --config configs/tune_grid.yaml
 python -m src.cli tune --task classification --config configs/tune_random.yaml
 python -m src.cli tune --task classification --compare outputs/tuning/tune-grid outputs/tuning/tune-random
+```
+
+### 2. Colorization
+
+The encoder is loaded from a classification checkpoint (`model.encoder_checkpoint` in the config), so train the classifiers first.
+
+```bash
+python -m src.cli train --task colorization --config configs/color_resnet50.yaml
+python -m src.cli train --task colorization --config configs/color_scratch.yaml
+python -m src.cli evaluate --task colorization --checkpoint outputs/runs/color-resnet50/best.pt --split test
+python -m src.cli predict --task colorization --checkpoint outputs/runs/color-resnet50/best.pt --image bird.jpg
+```
+
+`evaluate` reports PSNR, MAE and SSIM next to a "leave it grey" baseline and saves example images. `predict` takes an image or a folder, turns it grey, colorizes it and saves the grey input, the prediction and the original side by side in `outputs/predictions/colorization/` (or `--output`).
+
+### 3. Captioning
+
+The classification encoder is frozen; its features are computed once and cached in `cache/`.
+
+```bash
+python -m src.cli train --task captioning --config configs/caption_resnet50.yaml
+python -m src.cli train --task captioning --config configs/caption_scratch.yaml
+python -m src.cli evaluate --task captioning --checkpoint outputs/runs/caption-resnet50/best.pt --split test
+python -m src.cli predict --task captioning --checkpoint outputs/runs/caption-resnet50/best.pt --image bird.jpg
+```
+
+`evaluate` reports BLEU-1 to BLEU-4 and ROUGE-L and saves all generated captions and example images. `predict` prints a caption for an image or for every image in a folder.
+
+### Benchmarking
+
+Compares our best models with open-source models on the same 1,000 test images and the same metrics: Zhang et al. (ECCV 2016) for colorization and BLIP-base for captioning. Both are downloaded automatically.
+
+```bash
+python -m src.evaluation.benchmark --task colorization --checkpoint outputs/runs/color-resnet50/best.pt
+python -m src.evaluation.benchmark --task captioning --checkpoint outputs/runs/caption-resnet50/best.pt
 ```
 
 ## Training on Colab
@@ -77,11 +127,11 @@ configs/        experiment configs
 data/splits/    train/validation split and excluded images
 notebooks/      Colab notebook
 src/
-  data/         dataset loading, EDA, caption cleaning, transforms
-  models/       encoders (scratch CNN, ResNet) and classifier
+  data/         dataset loading, EDA, caption cleaning, transforms, Lab colour pairs, caption vocabulary
+  models/       encoders (scratch CNN, ResNet), classifier, colorization U-Net, caption decoder
   training/     trainer, optimizer, hyperparameter search
-  evaluation/   metrics and result analysis
-  pipelines/    train / evaluate / predict commands
+  evaluation/   metrics, result analysis, benchmarking
+  pipelines/    train / evaluate / predict commands for each task
   visualization/ plots and Grad-CAM
   cli.py
 tests/
