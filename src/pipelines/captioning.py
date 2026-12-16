@@ -96,6 +96,7 @@ def train(cfg, data=None) -> dict:
     from src.training.optim import build_optimizer, build_scheduler
     from src.utils.reproducibility import get_device, git_commit_hash, set_seed
     from src.utils.tracking import build_tracker
+    from src.visualization.training_plots import plot_caption_history
 
     set_seed(cfg.experiment.seed)
     device = get_device()
@@ -126,7 +127,7 @@ def train(cfg, data=None) -> dict:
     try:
         for epoch in range(1, cfg.train.epochs + 1):
             model.train()
-            total = 0.0
+            total, lr = 0.0, optimizer.param_groups[0]["lr"]
             for feats, tokens, _ in train_loader:
                 loss = step_loss(feats, tokens)
                 optimizer.zero_grad(set_to_none=True)
@@ -137,7 +138,7 @@ def train(cfg, data=None) -> dict:
             model.eval()
             with torch.no_grad():
                 val = sum(step_loss(f, t).item() for f, t, _ in val_loader) / len(val_loader)
-            row = {"epoch": epoch, "train/loss": total / len(train_loader), "val/loss": val}
+            row = {"epoch": epoch, "lr": lr, "train/loss": total / len(train_loader), "val/loss": val}
             history.append(row)
             tracker.log_metrics({k: v for k, v in row.items() if k != "epoch"}, step=epoch)
             improved = val < best
@@ -160,8 +161,11 @@ def train(cfg, data=None) -> dict:
                    "best_val": {f"val/{k}": v for k, v in metrics.items()}}
         (run_dir / "history.json").write_text(json.dumps(history, indent=1))
         (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+        best_epoch = min(history, key=lambda r: r["val/loss"])["epoch"]
+        curves = plot_caption_history(history, run_dir / "curves.png", run_dir.name, best_epoch)
         tracker.log_metrics({f"best_val/{k}": v for k, v in metrics.items()})
-        tracker.log_artifact(run_dir / "summary.json")
+        for artifact in (curves, run_dir / "summary.json", run_dir / "history.json"):
+            tracker.log_artifact(artifact)
     finally:
         tracker.end_run()
     print("Validation: " + ", ".join(f"{k}={v:.4f}" for k, v in metrics.items()) + f"\nSaved -> {run_dir}")
